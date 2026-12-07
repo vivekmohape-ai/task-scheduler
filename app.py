@@ -8,7 +8,7 @@ from datetime import datetime, timedelta
 import streamlit as st
 
 # Secrets from Streamlit Cloud become environment variables before the engine starts.
-for _k in ("DATABASE_URL", "SECRET_KEY"):
+for _k in ("DATABASE_URL", "SECRET_KEY", "GMAIL_ADDRESS", "GMAIL_APP_PASSWORD", "ALERT_TO"):
     try:
         if _k in st.secrets and not os.getenv(_k):
             os.environ[_k] = str(st.secrets[_k])
@@ -117,7 +117,7 @@ def setup_screen(existing: bool):
                     st.error(core.friendly_error(e))
 
 
-if creds is None or st.session_state.get("edit_email"):
+if creds is None or (st.session_state.get("edit_email") and not creds.get("from_secrets")):
     setup_screen(existing=creds is not None)
     st.stop()
 
@@ -138,7 +138,9 @@ with st.sidebar:
             st.success("Gmail accepted the message.")
         except Exception as e:
             st.error(core.friendly_error(e))
-    if st.button("Change email settings", use_container_width=True):
+    if creds.get("from_secrets"):
+        st.caption("Email settings come from Streamlit Secrets. Edit them there to change them.")
+    elif st.button("Change email settings", use_container_width=True):
         st.session_state["edit_email"] = True
         st.rerun()
     st.divider()
