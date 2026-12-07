@@ -6,6 +6,7 @@ recipient is fixed here in code.
 """
 import base64
 import hashlib
+import html as _html
 import json
 import os
 import smtplib
@@ -25,6 +26,7 @@ TZ_LABEL = "IST"
 SMTP_HOST = "smtp.gmail.com"
 SMTP_PORT = 587
 DEFAULT_RECIPIENT = "ashish@anotheridea.in"
+APP_URL = "https://tasks-scheduler.streamlit.app/"
 PRIORITIES = ["Low", "Medium", "High", "Critical"]
 PRIORITY_RANK = {p: i for i, p in enumerate(PRIORITIES)}
 REMINDERS = {"h1": ("1 hour before", -3600), "m30": ("30 minutes before", -1800),
@@ -195,7 +197,19 @@ def save_credentials(engine, email: str, app_password: str, recipient: str):
         _put(con, "gmail", json.dumps(data))
 
 
+def credentials_from_env() -> dict | None:
+    """Streamlit/GitHub secrets: GMAIL_ADDRESS, GMAIL_APP_PASSWORD, ALERT_TO (optional)."""
+    email = (os.getenv("GMAIL_ADDRESS") or "").strip()
+    pw = "".join((os.getenv("GMAIL_APP_PASSWORD") or "").split())
+    if not email or not pw:
+        return None
+    return {"email": email, "password": pw, "recipient": (os.getenv("ALERT_TO") or DEFAULT_RECIPIENT).strip(), "from_secrets": True}
+
+
 def load_credentials(engine) -> dict | None:
+    env = credentials_from_env()
+    if env:
+        return env
     with engine.connect() as con:
         row = con.execute(text("select value from settings where key='gmail'")).first()
     if not row:
@@ -209,12 +223,29 @@ def load_credentials(engine) -> dict | None:
 
 
 # ---------- email ----------
+def html_version(body: str) -> str:
+    """Same text as the plain email, plus a button that opens the app."""
+    paras = []
+    for p in body.split("\n\n"):
+        lines = _html.escape(p).split("\n")
+        lines = [f"<strong>{l.split(': ', 1)[0]}:</strong> {l.split(': ', 1)[1]}" if ": " in l and l.split(": ", 1)[0] in
+                 ("Task", "Description", "Priority", "Deadline", "Current Status") else l for l in lines]
+        paras.append('<p style="margin:0 0 14px;line-height:1.55">' + "<br>".join(lines) + "</p>")
+    button = (f'<table role="presentation" cellspacing="0" cellpadding="0" style="margin:22px 0 6px"><tr>'
+              f'<td style="background:#1E2227;border-radius:10px"><a href="{APP_URL}" target="_blank" '
+              f'style="display:inline-block;padding:13px 26px;color:#ffffff;font-weight:600;font-size:15px;'
+              f'text-decoration:none;font-family:Arial,Helvetica,sans-serif">Open Task Scheduler</a></td></tr></table>')
+    return ('<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;color:#1E2227;max-width:560px">'
+            + "".join(paras) + button + "</div>")
+
+
 def send_mail(creds: dict, to: str, subject: str, body: str) -> None:
     msg = EmailMessage()
     msg["From"] = creds["email"]
     msg["To"] = to
     msg["Subject"] = subject
-    msg.set_content(body)
+    msg.set_content(body + f"\n\nOpen Task Scheduler: {APP_URL}")
+    msg.add_alternative(html_version(body), subtype="html")
     with smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=20) as s:
         s.starttls()
         s.login(creds["email"], creds["password"])
