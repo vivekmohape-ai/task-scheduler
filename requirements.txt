@@ -1,0 +1,5 @@
+streamlit>=1.40
+sqlalchemy>=2.0
+cryptography
+psycopg2-binary
+tzdata
