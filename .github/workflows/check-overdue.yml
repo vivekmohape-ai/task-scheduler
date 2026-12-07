@@ -1,0 +1,18 @@
+name: Check overdue tasks
+on:
+  schedule:
+    - cron: "*/10 * * * *"   # GitHub may delay runs by a few minutes
+  workflow_dispatch: {}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install sqlalchemy cryptography psycopg2-binary tzdata
+      - run: python check_overdue.py
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          SECRET_KEY: ${{ secrets.SECRET_KEY }}
